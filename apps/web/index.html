@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>voice-conscience</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0a0f1e;
+      --card:    #131d35;
+      --border:  #1e2d50;
+      --accent:  #3b82f6;
+      --green:   #22c55e;
+      --red:     #ef4444;
+      --amber:   #f59e0b;
+      --muted:   #64748b;
+      --text:    #e2e8f0;
+      --subtext: #94a3b8;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 18px; font-weight: 700; letter-spacing: .5px; }
+
+    #status-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--red);
+      transition: background .3s;
+    }
+    #status-dot.connected { background: var(--green); }
+
+    #error-bar {
+      background: #7f1d1d;
+      color: #fca5a5;
+      font-size: 13px;
+      padding: 8px 16px;
+      display: none;
+      flex-shrink: 0;
+    }
+    #error-bar.visible { display: block; }
+
+    #live-box {
+      margin: 10px 16px 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: none;
+      flex-shrink: 0;
+    }
+    #live-box.visible { display: block; }
+    #live-transcript { color: var(--text);   font-size: 14px; margin-bottom: 3px; }
+    #live-queued     { color: var(--amber);  font-size: 13px; margin-bottom: 3px; }
+    #live-processing { color: var(--accent); font-size: 13px; }
+
+    #queue-badge {
+      text-align: right;
+      padding: 2px 20px 4px;
+      font-size: 12px;
+      color: var(--muted);
+      display: none;
+      flex-shrink: 0;
+    }
+
+    #feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+      animation: fadeIn .3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; } }
+
+    .card-input  { color: var(--subtext); font-size: 12px; font-style: italic; margin-bottom: 6px; }
+    .card-output { color: var(--text);    font-size: 15px; line-height: 1.5; }
+
+    #empty {
+      color: var(--muted);
+      text-align: center;
+      margin-top: 60px;
+      font-size: 14px;
+    }
+
+    footer {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    #waveform {
+      width: min(500px, 90vw);
+      height: 36px;
+      display: none;
+    }
+    #waveform.active { display: block; }
+
+    #rec-btn {
+      flex-shrink: 0;
+      width: 42px; height: 42px;
+      border-radius: 50%;
+      border: 3px solid var(--red);
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background .2s, transform .15s;
+      position: relative;
+    }
+    #rec-btn::after {
+      content: '';
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--red);
+      transition: border-radius .2s, background .2s;
+    }
+    #rec-btn:hover { background: rgba(239,68,68,.1); transform: scale(1.05); }
+
+    #rec-btn.recording {
+      border-color: var(--text);
+    }
+    #rec-btn.recording::after {
+      border-radius: 3px;
+      background: var(--text);
+    }
+
+    @keyframes ring-pulse {
+      0%   { transform: scale(1);   opacity: .6; }
+      100% { transform: scale(1.9); opacity: 0;  }
+    }
+    #rec-btn.recording::before {
+      content: '';
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2px solid var(--red);
+      animation: ring-pulse 1.4s ease-out infinite;
+    }
+
+    #text-row {
+      display: flex;
+      gap: 8px;
+      width: min(500px, 90vw);
+    }
+
+    #text-input {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    #text-input:focus { border-color: var(--accent); }
+    #text-input::placeholder { color: var(--muted); }
+
+    #send-btn {
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      background: var(--accent);
+      transition: filter .15s;
+    }
+    #send-btn:hover { filter: brightness(1.1); }
+
+    #ws-url {
+      font-size: 11px;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+      padding: 2px 6px;
+      color: var(--muted);
+      width: min(340px, 90vw);
+      text-align: center;
+      outline: none;
+    }
+    #ws-url:focus { border-bottom-color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>voice-conscience</h1>
+  <div id="status-dot" title="WebSocket"></div>
+</header>
+
+<div id="error-bar"></div>
+
+<div id="live-box">
+  <div id="live-transcript"></div>
+  <div id="live-queued"></div>
+  <div id="live-processing"></div>
+</div>
+<div id="queue-badge"></div>
+
+<div id="feed">
+  <div id="empty">Las respuestas aparecerán aquí…</div>
+</div>
+
+<footer>
+  <canvas id="waveform"></canvas>
+
+  <div id="text-row">
+    <button id="rec-btn" title="Grabar / Detener"></button>
+    <input id="text-input" type="text" placeholder="Escribe un mensaje…" />
+    <button id="send-btn">Enviar</button>
+  </div>
+
+  <input id="ws-url" type="text" value="ws://localhost:8009/ws/voice" title="WebSocket URL" />
+</footer>
+
+<script>
+  const dot        = document.getElementById('status-dot')
+  const liveBox    = document.getElementById('live-box')
+  const liveTx     = document.getElementById('live-transcript')
+  const liveQ      = document.getElementById('live-queued')
+  const liveP      = document.getElementById('live-processing')
+  const qBadge     = document.getElementById('queue-badge')
+  const feed       = document.getElementById('feed')
+  const emptyEl    = document.getElementById('empty')
+  const errorBar   = document.getElementById('error-bar')
+  const wsUrlInput = document.getElementById('ws-url')
+  const textInput  = document.getElementById('text-input')
+  const sendBtn    = document.getElementById('send-btn')
+  const recBtn     = document.getElementById('rec-btn')
+  const canvas     = document.getElementById('waveform')
+  const ctx2d      = canvas.getContext('2d')
+
+  let ws        = null
+  let recorder  = null
+  let stream    = null
+  let audioCtx  = null
+  let analyser  = null
+  let rafId     = null
+  let recording = false
+  let chunks    = []
+
+  function connectWS() {
+    const url = wsUrlInput.value.trim()
+    ws = new WebSocket(url)
+    ws.onopen  = () => dot.classList.add('connected')
+    ws.onclose = () => { dot.classList.remove('connected'); setTimeout(connectWS, 2000) }
+    ws.onerror = () => ws.close()
+    ws.onmessage = (ev) => {
+      let msg; try { msg = JSON.parse(ev.data) } catch { return }
+      handleMessage(msg)
+    }
+  }
+
+  function handleMessage(msg) {
+    switch (msg.type) {
+      case 'transcription':
+        liveTx.textContent = '🎙 ' + msg.text; showLive(); break
+      case 'queued':
+        liveQ.textContent = '⏳ ' + msg.text; showLive(); break
+      case 'processing':
+        liveP.textContent = '⚙️  ' + msg.text; liveQ.textContent = ''; showLive(); break
+      case 'response':
+        liveP.textContent = ''; liveTx.textContent = ''; liveQ.textContent = ''
+        hideLiveIfEmpty(); addCard(msg.input, msg.output); break
+      case 'status':
+        qBadge.textContent = 'Cola: ' + msg.queue_size
+        qBadge.style.display = msg.queue_size > 0 ? 'block' : 'none'; break
+      case 'error':
+        showError(msg.msg); break
+    }
+  }
+
+  function showLive() { liveBox.classList.add('visible') }
+  function hideLiveIfEmpty() {
+    if (!liveTx.textContent && !liveQ.textContent && !liveP.textContent)
+      liveBox.classList.remove('visible')
+  }
+
+  function addCard(input, output) {
+    emptyEl.style.display = 'none'
+    const card = document.createElement('div')
+    card.className = 'card'
+    card.innerHTML = `
+      <div class="card-input">${escHtml(input)}</div>
+      <div class="card-output">${escHtml(output)}</div>
+    `
+    feed.insertBefore(card, feed.firstChild)
+  }
+
+  function showError(msg) {
+    errorBar.textContent = '⚠️ ' + msg
+    errorBar.classList.add('visible')
+    setTimeout(() => errorBar.classList.remove('visible'), 5000)
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  }
+
+  function resizeCanvas() {
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width  = w
+      canvas.height = h
+    }
+  }
+
+  function drawWaveform() {
+    resizeCanvas()
+    rafId = requestAnimationFrame(drawWaveform)
+
+    const W = canvas.width
+    const H = canvas.height
+
+    ctx2d.clearRect(0, 0, W, H)
+
+    const bufLen = analyser.frequencyBinCount
+    const data   = new Uint8Array(bufLen)
+    analyser.getByteFrequencyData(data)
+
+    const bars    = 40
+    const barW    = (W / bars) * 0.6
+    const gap     = (W / bars) * 0.4
+    const step    = Math.floor(bufLen / bars)
+
+    for (let i = 0; i < bars; i++) {
+      const val    = data[i * step] / 255
+      const barH   = Math.max(3, val * H * 0.9)
+      const x      = i * (barW + gap) + gap / 2
+      const y      = (H - barH) / 2
+
+      const alpha  = 0.4 + val * 0.6
+      ctx2d.fillStyle = `rgba(59,130,246,${alpha})`
+      ctx2d.beginPath()
+      ctx2d.roundRect(x, y, barW, barH, barW / 2)
+      ctx2d.fill()
+    }
+  }
+
+  function startVisualizer() {
+    audioCtx  = new AudioContext()
+    analyser  = audioCtx.createAnalyser()
+    analyser.fftSize = 256
+    const src = audioCtx.createMediaStreamSource(stream)
+    src.connect(analyser)
+    canvas.classList.add('active')
+    drawWaveform()
+  }
+
+  function stopVisualizer() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null }
+    canvas.classList.remove('active')
+    ctx2d.clearRect(0, 0, canvas.width, canvas.height)
+    audioCtx?.close()
+    audioCtx = null
+    analyser = null
+  }
+
+  async function startRecording() {
+    stream  = await navigator.mediaDevices.getUserMedia({ audio: true })
+    chunks  = []
+
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+      ? 'audio/webm;codecs=opus' : 'audio/mp4'
+
+    recorder = new MediaRecorder(stream, { mimeType })
+    recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data) }
+    recorder.onstop = async () => {
+      const blob = new Blob(chunks, { type: recorder.mimeType })
+      if (blob.size > 1024 && ws?.readyState === WebSocket.OPEN) {
+        ws.send(await blob.arrayBuffer())
+      }
+      chunks = []
+    }
+    recorder.start()
+
+    startVisualizer()
+
+    recording = true
+    recBtn.classList.add('recording')
+  }
+
+  function stopRecording() {
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    stream?.getTracks().forEach(t => t.stop())
+    stream = null
+    stopVisualizer()
+    recording = false
+    recBtn.classList.remove('recording')
+  }
+
+  recBtn.addEventListener('click', async () => {
+    if (!recording) {
+      try { await startRecording() }
+      catch (e) { showError('No se pudo acceder al micrófono: ' + e.message) }
+    } else {
+      stopRecording()
+    }
+  })
+
+  function sendText() {
+    const text = textInput.value.trim()
+    if (!text) return
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      showError('Sin conexión con el servidor'); return
+    }
+    ws.send(JSON.stringify({ type: 'text_input', text }))
+    textInput.value = ''
+  }
+
+  sendBtn.addEventListener('click', sendText)
+  textInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendText() })
+
+  wsUrlInput.addEventListener('change', () => ws?.close())
+
+  connectWS()
+</script>
+</body>
+</html>
